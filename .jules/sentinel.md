@@ -1,0 +1,4 @@
+## 2024-05-24 - Discord Webhook Leak
+**Vulnerability:** Discord Webhook URL was exposed to the frontend via a `/dwebhook.js` endpoint and `<script type="text/javascript" src="dwebhook.js">` tags in HTML files.
+**Learning:** Hardcoded or static file endpoints containing secrets expose sensitive credentials to anyone accessing the client app. Even if the intention was to provide the webhook URL to client-side scripts, this violates the principle of not exposing secrets to the client side. Webhook messages should be sent exclusively from the backend to keep the webhook URL private.
+**Prevention:** Never send sensitive credentials like webhook URLs, API keys, or database credentials to the client. All operations requiring secrets should be proxied through the backend server, and the backend should hold the secrets.

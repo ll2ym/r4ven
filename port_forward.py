@@ -62,10 +62,6 @@ def get_website():
         pass
     return Response(html_data, content_type="text/html")
 
-@app.route("/dwebhook.js", methods=["GET"])
-def get_webhook_js():
-    return send_from_directory(directory=os.getcwd(), path=DISCORD_WEBHOOK_FILE_NAME)
-
 @app.route("/location_update", methods=["POST"])
 def update_location():
     data = request.json
