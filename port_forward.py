@@ -15,6 +15,7 @@ from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
 from utils import get_file_data, update_webhook, check_and_get_webhook_url
+from security import validate_webhook_payload
 
 # Global flag to handle graceful shutdown
 shutdown_flag = threading.Event()
@@ -62,13 +63,13 @@ def get_website():
         pass
     return Response(html_data, content_type="text/html")
 
-@app.route("/dwebhook.js", methods=["GET"])
-def get_webhook_js():
-    return send_from_directory(directory=os.getcwd(), path=DISCORD_WEBHOOK_FILE_NAME)
+
 
 @app.route("/location_update", methods=["POST"])
 def update_location():
     data = request.json
+    if not validate_webhook_payload(data):
+        return Response("Invalid payload", status=400)
     discord_webhook = check_and_get_webhook_url(os.getcwd())
     update_webhook(discord_webhook, data)
     return "OK"
