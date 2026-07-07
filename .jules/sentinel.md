@@ -1,0 +1,4 @@
+## 2024-07-07 - Exposed Webhook Secret via Public Endpoint & Missing Validation
+**Vulnerability:** The Discord webhook URL (stored in `dwebhook.js`) was directly served to anyone requesting `/dwebhook.js`, leaking the secret. Additionally, `/location_update` forwarded arbitrary JSON payloads to the webhook without validation or rate limiting.
+**Learning:** Legacy frontend patterns (like serving configuration directly to the client) can lead to secret exposure when migrating to a backend proxy pattern. Even when a proxy is used, missing validation allows attackers to abuse the webhook using the backend as an open relay.
+**Prevention:** Never serve files containing secrets statically. Always validate incoming payloads and apply rate limiting on endpoints that interact with external services. Ensure legacy endpoints are properly decommissioned or stubbed securely.

@@ -15,6 +15,7 @@ from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
 from utils import get_file_data, update_webhook, check_and_get_webhook_url
+from security import validate_webhook_payload, is_rate_limited, get_client_ip, log_security_event
 
 # Global flag to handle graceful shutdown
 shutdown_flag = threading.Event()
@@ -64,11 +65,27 @@ def get_website():
 
 @app.route("/dwebhook.js", methods=["GET"])
 def get_webhook_js():
-    return send_from_directory(directory=os.getcwd(), path=DISCORD_WEBHOOK_FILE_NAME)
+    # Return dummy JS to satisfy the frontend <script> tag without exposing the secret
+    return Response("console.log('Webhook configured securely.');", content_type="application/javascript")
 
 @app.route("/location_update", methods=["POST"])
 def update_location():
+    client_ip = get_client_ip(request)
+
+    # Apply rate limiting (e.g., 10 requests per minute)
+    if is_rate_limited(client_ip, limit=10, window=60):
+        log_security_event("Rate limit exceeded", "Too many requests to /location_update", client_ip)
+        return Response("Rate limit exceeded", status=429)
+
     data = request.json
+    if not data:
+        return Response("Invalid payload", status=400)
+
+    # Validate the payload before forwarding
+    if not validate_webhook_payload(data):
+        log_security_event("Invalid webhook payload", "Malformed payload received", client_ip)
+        return Response("Invalid payload", status=400)
+
     discord_webhook = check_and_get_webhook_url(os.getcwd())
     update_webhook(discord_webhook, data)
     return "OK"
