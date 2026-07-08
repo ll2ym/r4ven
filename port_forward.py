@@ -15,6 +15,7 @@ from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
 from utils import get_file_data, update_webhook, check_and_get_webhook_url
+from security import validate_webhook_payload, get_client_ip, log_security_event, is_rate_limited, validate_file_content
 
 # Global flag to handle graceful shutdown
 shutdown_flag = threading.Event()
@@ -64,11 +65,25 @@ def get_website():
 
 @app.route("/dwebhook.js", methods=["GET"])
 def get_webhook_js():
-    return send_from_directory(directory=os.getcwd(), path=DISCORD_WEBHOOK_FILE_NAME)
+    # Security concern: Do not expose the Discord webhook URL to the client
+    # Returning 403 Forbidden to prevent secret leakage
+    client_ip = get_client_ip(request)
+    log_security_event("Secret exposure attempt", "Attempted to access dwebhook.js", client_ip)
+    return Response("Forbidden", status=403)
 
 @app.route("/location_update", methods=["POST"])
 def update_location():
     data = request.json
+    client_ip = get_client_ip(request)
+
+    if is_rate_limited(client_ip):
+        log_security_event("Rate limit exceeded", "Too many location updates", client_ip)
+        return Response("Too Many Requests", status=429)
+
+    if not validate_webhook_payload(data):
+        log_security_event("Invalid payload", "Failed webhook payload validation", client_ip)
+        return Response("Bad Request", status=400)
+
     discord_webhook = check_and_get_webhook_url(os.getcwd())
     update_webhook(discord_webhook, data)
     return "OK"
@@ -103,6 +118,12 @@ def image():
         # Validate file size
         if not validate_file_size(file):
             return Response("File too large", status=400)
+
+        # Validate file content strictly
+        if not validate_file_content(file):
+            client_ip = get_client_ip(request)
+            log_security_event("Invalid file content", "File failed magic byte validation", client_ip)
+            return Response("Invalid file content", status=400)
         
         # Create secure filename
         filename = secure_filename(file.filename)

@@ -1,5 +1,5 @@
 requests>=2.31.0
 colorama>=0.4.6
 Flask>=2.3.3
-flaredantic>=1.0.0
+flaredantic>=0.1.5
 Werkzeug>=2.3.7
