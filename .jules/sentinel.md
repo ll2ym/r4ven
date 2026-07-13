@@ -1,0 +1,4 @@
+## 2025-01-22 - Missing Input Validation in Webhook and Image Endpoints
+**Vulnerability:** The `/location_update` and `/image` endpoints in `port_forward.py` failed to apply existing security validations to incoming payloads and file uploads. This could allow attackers to send arbitrary payloads to Discord webhooks, bypass rate limits, and potentially upload malicious files masked with image extensions.
+**Learning:** Even when robust security utilities (like `validate_webhook_payload`, `validate_file_content`, and rate limiting functions) are present in the codebase (e.g., in `security.py`), they are ineffective if not actively integrated and invoked in the route handlers processing user input.
+**Prevention:** Always verify that input-handling endpoints actively import and apply required validation and sanitization functions from security modules to all user-controlled data before processing it.

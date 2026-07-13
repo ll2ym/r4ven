@@ -11,6 +11,11 @@ import time
 import mimetypes
 from pathlib import Path
 from werkzeug.utils import secure_filename
+from security import (
+    validate_webhook_payload, validate_file_content, sanitize_filename,
+    secure_file_path, get_client_ip, is_rate_limited, log_security_event,
+    SecurityError
+)
 from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
@@ -68,7 +73,15 @@ def get_webhook_js():
 
 @app.route("/location_update", methods=["POST"])
 def update_location():
+    client_ip = get_client_ip(request)
+    if is_rate_limited(client_ip):
+        return Response("Rate limit exceeded", status=429)
+
     data = request.json
+    if not validate_webhook_payload(data):
+        log_security_event("INVALID_PAYLOAD", "Invalid webhook payload received for location_update", client_ip)
+        return Response("Invalid payload", status=400)
+
     discord_webhook = check_and_get_webhook_url(os.getcwd())
     update_webhook(discord_webhook, data)
     return "OK"
@@ -88,6 +101,10 @@ def validate_file_size(file_obj):
 @app.route('/image', methods=['POST'])
 def image():
     try:
+        client_ip = get_client_ip(request)
+        if is_rate_limited(client_ip):
+            return Response("Rate limit exceeded", status=429)
+
         if 'image' not in request.files:
             return Response("No image file provided", status=400)
         
@@ -99,23 +116,36 @@ def image():
         # Validate file type
         if not allowed_file(file.filename):
             return Response("File type not allowed", status=400)
+
+        # Validate file content beyond extension
+        if not validate_file_content(file):
+            log_security_event("INVALID_FILE_CONTENT", f"Invalid file content detected for {file.filename}", client_ip)
+            return Response("Invalid file content", status=400)
         
         # Validate file size
         if not validate_file_size(file):
             return Response("File too large", status=400)
         
         # Create secure filename
-        filename = secure_filename(file.filename)
+        filename = sanitize_filename(file.filename)
         timestamp = time.strftime("%Y%m%d-%H%M%S")
-        file_extension = filename.rsplit('.', 1)[1].lower()
-        secure_name = f"{timestamp}.{file_extension}"
+        if '.' in filename:
+            file_extension = filename.rsplit('.', 1)[1].lower()
+            secure_name = f"{timestamp}.{file_extension}"
+        else:
+            secure_name = f"{timestamp}"
         
         # Ensure upload directory exists
         upload_path = Path(UPLOAD_FOLDER)
         upload_path.mkdir(exist_ok=True)
         
         # Save file securely
-        file_path = upload_path / secure_name
+        try:
+            file_path = secure_file_path(str(upload_path), secure_name)
+        except SecurityError as e:
+            log_security_event("PATH_TRAVERSAL", str(e), client_ip)
+            return Response("Invalid file path", status=400)
+
         file.save(str(file_path))
         
         # Send to Discord webhook
