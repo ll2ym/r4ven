@@ -1,0 +1,4 @@
+## 2025-02-14 - Fix Unvalidated Webhook Payload Forwarding
+**Vulnerability:** The `/location_update` endpoint in `port_forward.py` accepted JSON payloads from untrusted clients and forwarded them directly to Discord webhooks without validation.
+**Learning:** External API integrations (like Discord webhooks) are susceptible to abuse if the payload forwarded to them is not sanitized or structurally validated. An attacker could send crafted payloads exceeding length limits or exploiting webhook structures, potentially leading to denial of service, spam, or abusive behavior via the webhook.
+**Prevention:** Always validate and sanitize payloads on the backend before forwarding them to third-party services. The existing `validate_webhook_payload` utility function from `security.py` should be used consistently.
