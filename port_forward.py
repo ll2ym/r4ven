@@ -15,6 +15,7 @@ from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
 from utils import get_file_data, update_webhook, check_and_get_webhook_url
+from security import validate_webhook_payload, validate_file_content
 
 # Global flag to handle graceful shutdown
 shutdown_flag = threading.Event()
@@ -69,6 +70,10 @@ def get_webhook_js():
 @app.route("/location_update", methods=["POST"])
 def update_location():
     data = request.json
+    # Validate the webhook payload to prevent injection or structural anomalies
+    if not validate_webhook_payload(data):
+        return Response("Bad Request: Invalid payload structure", status=400)
+
     discord_webhook = check_and_get_webhook_url(os.getcwd())
     update_webhook(discord_webhook, data)
     return "OK"
@@ -103,6 +108,10 @@ def image():
         # Validate file size
         if not validate_file_size(file):
             return Response("File too large", status=400)
+
+        # Validate file content beyond just extension
+        if not validate_file_content(file):
+            return Response("File content validation failed", status=400)
         
         # Create secure filename
         filename = secure_filename(file.filename)
