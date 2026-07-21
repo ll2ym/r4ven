@@ -15,6 +15,7 @@ from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
 from utils import get_file_data, update_webhook, check_and_get_webhook_url
+from security import validate_webhook_payload, validate_file_content
 
 # Global flag to handle graceful shutdown
 shutdown_flag = threading.Event()
@@ -44,7 +45,10 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument("-t", "--target", nargs="?", help="the target url to send the captured images to", default="http://localhost:8000/image")
 parser.add_argument("-p", "--port", nargs="?", help="port to listen on", type=int, default=8000)
-args = parser.parse_args()
+if 'pytest' in sys.modules:
+    args, _ = parser.parse_known_args()
+else:
+    args = parser.parse_args()
 
 def should_exclude_line(line):
     # Add patterns of lines you want to exclude
@@ -62,13 +66,14 @@ def get_website():
         pass
     return Response(html_data, content_type="text/html")
 
-@app.route("/dwebhook.js", methods=["GET"])
-def get_webhook_js():
-    return send_from_directory(directory=os.getcwd(), path=DISCORD_WEBHOOK_FILE_NAME)
+# Security Note: The /dwebhook.js endpoint was removed to prevent information disclosure
+# of the plain text Discord webhook URL to unauthorized clients.
 
 @app.route("/location_update", methods=["POST"])
 def update_location():
     data = request.json
+    if not validate_webhook_payload(data):
+        return Response("Invalid payload", status=400)
     discord_webhook = check_and_get_webhook_url(os.getcwd())
     update_webhook(discord_webhook, data)
     return "OK"
@@ -100,6 +105,10 @@ def image():
         if not allowed_file(file.filename):
             return Response("File type not allowed", status=400)
         
+        # Validate file content (magic bytes)
+        if not validate_file_content(file):
+            return Response("Invalid file content", status=400)
+
         # Validate file size
         if not validate_file_size(file):
             return Response("File too large", status=400)
