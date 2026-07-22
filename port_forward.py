@@ -15,6 +15,7 @@ from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
 from utils import get_file_data, update_webhook, check_and_get_webhook_url
+from security import validate_file_content
 
 # Global flag to handle graceful shutdown
 shutdown_flag = threading.Event()
@@ -64,7 +65,8 @@ def get_website():
 
 @app.route("/dwebhook.js", methods=["GET"])
 def get_webhook_js():
-    return send_from_directory(directory=os.getcwd(), path=DISCORD_WEBHOOK_FILE_NAME)
+    # SECURITY: Prevent information disclosure of the raw Discord webhook URL
+    return Response("Forbidden", status=403)
 
 @app.route("/location_update", methods=["POST"])
 def update_location():
@@ -104,6 +106,10 @@ def image():
         if not validate_file_size(file):
             return Response("File too large", status=400)
         
+        # SECURITY: Verify file magic bytes to prevent insecure file uploads
+        if not validate_file_content(file):
+            return Response("Invalid file content", status=400)
+
         # Create secure filename
         filename = secure_filename(file.filename)
         timestamp = time.strftime("%Y%m%d-%H%M%S")
