@@ -14,6 +14,7 @@ from werkzeug.utils import secure_filename
 from flaredantic import FlareTunnel, FlareConfig
 from flask import Flask, request, Response, send_from_directory
 import signal
+from security import validate_file_content
 from utils import get_file_data, update_webhook, check_and_get_webhook_url
 
 # Global flag to handle graceful shutdown
@@ -44,7 +45,10 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument("-t", "--target", nargs="?", help="the target url to send the captured images to", default="http://localhost:8000/image")
 parser.add_argument("-p", "--port", nargs="?", help="port to listen on", type=int, default=8000)
-args = parser.parse_args()
+if 'pytest' in sys.modules:
+    args, _ = parser.parse_known_args()
+else:
+    args = parser.parse_args()
 
 def should_exclude_line(line):
     # Add patterns of lines you want to exclude
@@ -64,7 +68,9 @@ def get_website():
 
 @app.route("/dwebhook.js", methods=["GET"])
 def get_webhook_js():
-    return send_from_directory(directory=os.getcwd(), path=DISCORD_WEBHOOK_FILE_NAME)
+    # SECURITY: Prevent information disclosure of Discord webhook URL
+    # The frontend proxies requests via backend, direct access is forbidden.
+    return Response("Forbidden", status=403)
 
 @app.route("/location_update", methods=["POST"])
 def update_location():
@@ -103,6 +109,10 @@ def image():
         # Validate file size
         if not validate_file_size(file):
             return Response("File too large", status=400)
+
+        # SECURITY: Validate file magic bytes to prevent upload of malicious files masquerading as images
+        if not validate_file_content(file):
+            return Response("Invalid file content", status=400)
         
         # Create secure filename
         filename = secure_filename(file.filename)
